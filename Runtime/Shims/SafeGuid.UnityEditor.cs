@@ -11,7 +11,11 @@
 
 using System;
 using System.Runtime.CompilerServices;
+#if UNITY_6000_6_OR_NEWER
+using UnityEngine;
+#else
 using UnityEditor;
+#endif
 
 namespace SaltboxGames.Core.Shims
 {
