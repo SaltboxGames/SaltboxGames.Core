@@ -38,34 +38,36 @@ pipeline {
                     }
 
                     stage('Install Editor') {
-                        sh '''
-                            unity install-path --set /opt/unity
+                        steps {
+                            sh '''
+                                unity install-path --set /opt/unity
 
-                            unity config set accelerator unity-cache.lab.saltboxgames.com:10080
+                                unity config set accelerator unity-cache.lab.saltboxgames.com:10080
 
-                            unity auth status                   
+                                unity auth status                   
 
-                            # Ensure Editor exists
-                            if [ ! -x "/opt/unity/$UNITY_VERSION/Editor/Unity" ]; then
-                                unity install "$UNITY_VERSION" \
-                                    --verbose \
-                                    --non-interactive \
-                                    --yes
-                            fi
+                                # Ensure Editor exists
+                                if [ ! -x "/opt/unity/$UNITY_VERSION/Editor/Unity" ]; then
+                                    unity install "$UNITY_VERSION" \
+                                        --verbose \
+                                        --non-interactive \
+                                        --yes
+                                fi
 
-                            # Ensure Windows build support exists
-                            if ! unity editor module list "$UNITY_VERSION" --json \
-                                | jq -e '.data[] | select(.id == "windows-mono" and .status == "Installed")' \
-                                > /dev/null; then
+                                # Ensure Windows build support exists
+                                if ! unity editor module list "$UNITY_VERSION" --json \
+                                    | jq -e '.data[] | select(.id == "windows-mono" and .status == "Installed")' \
+                                    > /dev/null; then
 
-                                unity editor module add "$UNITY_VERSION" \
-                                    --module windows-mono \
-                                    --accept-eula \
-                                    --non-interactive
-                            fi
+                                    unity editor module add "$UNITY_VERSION" \
+                                        --module windows-mono \
+                                        --accept-eula \
+                                        --non-interactive
+                                fi
 
-                            unity doctor --ci
-                        '''
+                                unity doctor --ci
+                            '''
+                        }
                     }
 
                     stage('Create Blank Project') {
