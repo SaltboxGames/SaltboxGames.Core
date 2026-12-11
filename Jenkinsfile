@@ -1,5 +1,7 @@
 pipeline {
-    agent none
+    agent {
+        label 'Unity && Linux'
+    }
 
     options {
         timestamps()
@@ -13,10 +15,6 @@ pipeline {
     stages {
         stage('Test Unity Versions') {
             matrix {
-                agent {
-                    label 'dotnet10'
-                }
-
                 axes {
                     axis {
                         name 'UNITY_VERSION'
