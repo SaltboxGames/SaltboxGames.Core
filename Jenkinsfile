@@ -84,6 +84,8 @@ pipeline {
                     stage('Inject Scoped Registry') {
                         steps {
                             sh '''
+                                pwd
+                                ls -la
                                 jq --arg name "Saltbox Games" --arg url "https://npm.lab.saltboxgames.com" \
                                 --argjson scopes '["com.saltboxgames"]' \
                                 '.scopedRegistries = (((.scopedRegistries // []) + [{"name": $name, "url": $url, "scopes": $scopes}]) \
