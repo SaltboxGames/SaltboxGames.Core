@@ -89,7 +89,7 @@ pipeline {
                                 jq --arg name "Saltbox Games" --arg url "https://npm.lab.saltboxgames.com" \
                                 --argjson scopes '["com.saltboxgames"]' \
                                 '.scopedRegistries = (((.scopedRegistries // []) + [{"name": $name, "url": $url, "scopes": $scopes}]) \
-                                | unique_by(.url))' Packages/manifest.json \
+                                | unique_by(.url))' $PROJECT_DIR/Packages/manifest.json \
                                 > manifest.tmp && mv manifest.tmp Packages/manifest.json
                             '''
                         }
