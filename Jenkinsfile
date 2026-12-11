@@ -90,7 +90,7 @@ pipeline {
                                 --argjson scopes '["com.saltboxgames"]' \
                                 '.scopedRegistries = (((.scopedRegistries // []) + [{"name": $name, "url": $url, "scopes": $scopes}]) \
                                 | unique_by(.url))' $PROJECT_DIR/Packages/manifest.json \
-                                > manifest.tmp && mv manifest.tmp Packages/manifest.json
+                                > $PROJECT_DIR/manifest.tmp && mv $PROJECT_DIR/manifest.tmp $PROJECT_DIR/Packages/manifest.json
                             '''
                         }
                     }
