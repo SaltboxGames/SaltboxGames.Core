@@ -1,57 +1,135 @@
 pipeline {
-    agent none
+    agent {
+        label 'Unity && Linux'
+    }
 
     options {
         timestamps()
 
         buildDiscarder(logRotator(
-            numToKeepStr: '10',
-            daysToKeepStr: '3'
+            numToKeepStr: '20',
+            daysToKeepStr: '7'
         ))
     }
 
     stages {
-        stage('BuildAndTest') {
+        stage('Test Unity Versions') {
             matrix {
-                agent {
-                    label 'dotnet10'
-                }
-
                 axes {
                     axis {
-                        name 'CONFIGURATION'
-                        values 'Debug', 'Release'
+                        name 'UNITY_VERSION'
+                        values '6000.6.11f1', '6000.3.11f1'
                     }
-                    axis {
-                        name 'ZLINQ'
-                        values 'true', 'false'
-                    }
-                    axis {
-                        name 'MEMORYPACK'
-                        values 'true', 'false'
-                    }
-                    axis {
-                        name 'NEWTONSOFTJSON'
-                        values 'true', 'false'
-                    }
+                }
+
+                environment {
+                    UNITY_EXE = "/opt/unity/${UNITY_VERSION}/Editor/Unity"
+                    PROJECT_DIR = "${WORKSPACE}/TempProject_${UNITY_VERSION}"
+                    PACKAGE_DIR = "${PROJECT_DIR}/Packages/com.saltboxgames.core"
                 }
 
                 stages {
-                    stage('Build') {
+                    stage('Clean Workspace') {
                         steps {
-                            echo "Build for ${CONFIGURATION}: ZLINQ = ${ZLINQ}, MEMORYPACK = ${MEMORYPACK}, NEWTONSOFTJSON = ${NEWTONSOFTJSON}"
+                            sh "rm -rf '${PROJECT_DIR}' '${WORKSPACE}'/*_${UNITY_VERSION}.log"
+                        }
+                    }
 
+                    stage('Install Editor') {
+                        steps {
+                            sh '''
+                                unity install-path --set /opt/unity
+
+                                unity config set accelerator unity-cache.lab.saltboxgames.com:10080
+
+                                unity auth status                   
+
+                                # Ensure Editor exists
+                                if [ ! -x "/opt/unity/$UNITY_VERSION/Editor/Unity" ]; then
+                                    unity install "$UNITY_VERSION" \
+                                        --verbose \
+                                        --non-interactive \
+                                        --yes
+                                fi
+
+                                # Ensure Windows build support exists
+                                if ! unity editor module list "$UNITY_VERSION" --json \
+                                    | jq -e '.data[] | select(.id == "windows-mono" and .status == "Installed")' \
+                                    > /dev/null; then
+
+                                    unity editor module add "$UNITY_VERSION" \
+                                        --module windows-mono \
+                                        --accept-eula \
+                                        --non-interactive
+                                fi
+
+                                unity doctor --ci
+                            '''
+                        }
+                    }
+
+                    stage('Create Blank Project') {
+                        steps {
                             sh """
-                                dotnet build \
-                                    -c ${CONFIGURATION} \
-                                    -p:EnableZLinq=${ZLINQ} \
-                                    -p:EnableMemoryPack=${MEMORYPACK} \
-                                    -p:EnableNewtonsoftJson=${NEWTONSOFTJSON}
+                                "${UNITY_EXE}" \
+                                  -batchmode \
+                                  -nographics \
+                                  -quit \
+                                  -createProject "${PROJECT_DIR}" \
+                                  -logFile "${WORKSPACE}/create_${UNITY_VERSION}.log"
                             """
                         }
                     }
 
-                    // TODO: tests
+                    stage('Inject Scoped Registry') {
+                        steps {
+                            sh '''
+                                pwd
+                                ls -la
+                                jq --arg name "Saltbox Games" --arg url "https://npm.lab.saltboxgames.com" \
+                                --argjson scopes '["com.saltboxgames"]' \
+                                '.scopedRegistries = (((.scopedRegistries // []) + [{"name": $name, "url": $url, "scopes": $scopes}]) \
+                                | unique_by(.url))' $PROJECT_DIR/Packages/manifest.json \
+                                > $PROJECT_DIR/manifest.tmp && mv $PROJECT_DIR/manifest.tmp $PROJECT_DIR/Packages/manifest.json
+                            '''
+                        }
+                    }
+
+                    stage('Checkout Package') {
+                        steps {
+                            dir("${PACKAGE_DIR}") {
+                                checkout scm
+                            }
+                        }
+                    }
+
+                    stage('Resolve & Compile') {
+                        steps {
+                            script {
+                                def status = sh(
+                                    returnStatus: true,
+                                    script: """
+                                        "${UNITY_EXE}" \
+                                          -batchmode \
+                                          -nographics \
+                                          -quit \
+                                          -projectPath "${PROJECT_DIR}" \
+                                          -logFile "${WORKSPACE}/compile_${UNITY_VERSION}.log"
+                                    """
+                                )
+
+                                if (status != 0) {
+                                    error("Unity ${UNITY_VERSION} failed to resolve packages or compile. Check compile_${UNITY_VERSION}.log.")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                post {
+                    always {
+                        archiveArtifacts artifacts: "*_${UNITY_VERSION}.log", allowEmptyArchive: true
+                    }
                 }
             }
         }
