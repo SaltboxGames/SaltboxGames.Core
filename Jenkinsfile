@@ -23,9 +23,11 @@ pipeline {
                 }
 
                 environment {
-                    UNITY_EXE = "/opt/unity/${UNITY_VERSION}/Editor/Unity"
+                    UNITY_PATH = "/opt/unity/${UNITY_VERSION}/Editor"
+                    UNITY_EXE = "${UNITY_PATH}/Unity"
                     PROJECT_DIR = "${WORKSPACE}/TempProject_${UNITY_VERSION}"
                     PACKAGE_DIR = "${PROJECT_DIR}/Packages/com.saltboxgames.core"
+                    PLUGIN_DIR = "${PROJECT_DIR}/Assets/Plugins"
                 }
 
                 stages {
@@ -100,6 +102,16 @@ pipeline {
                             dir("${PACKAGE_DIR}") {
                                 checkout scm
                             }
+                        }
+                    }
+
+                    stage('Copy Unsafe.dll') {
+                        steps {
+                            sh '''
+                                mkdir $PLUGIN_DIR
+                                cp $UNITY_PATH/Data/NetStandard/EditorExtensions/System.Runtime.CompilerServices.Unsafe.dll \
+                                    $PLUGIN_DIR
+                            '''
                         }
                     }
 
