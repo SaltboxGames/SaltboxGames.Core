@@ -12,7 +12,26 @@ pipeline {
         ))
     }
 
+    parameters {
+        booleanParam(name: 'PUBLISH_TAG', defaultValue: 'false', description: 'Publish to NPM registry (must be a tag)')
+    }
+
     stages {
+        stage('Set params') {
+            options {
+                skipDefaultCheckout()
+            }
+            steps {
+                script {
+                    // the parameters don't get set up until the first run of the script;
+                    // set some defaults here so we don't have to run it twice just for that
+                    if(env.PUBLISH_TAG == null) {
+                        env.PUBLISH_TAG = 'false'
+                    }
+                }
+            }
+        }
+
         stage('Test Unity Versions') {
             matrix {
                 axes {
@@ -143,6 +162,15 @@ pipeline {
                         archiveArtifacts artifacts: "*_${UNITY_VERSION}.log", allowEmptyArchive: true
                     }
                 }
+            }
+        }
+
+        stage('Publish UPM Package') {
+            when {
+                expression { buildingTag() && env.PUBLISH_TAG == 'true' }
+            }            
+            steps {
+                echo "Building tag: ${env.TAG_NAME}"
             }
         }
     }
