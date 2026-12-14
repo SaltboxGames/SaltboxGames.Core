@@ -182,8 +182,9 @@ pipeline {
                 script {
                     def rawTag = "${TAG_NAME}" ?: 'v0.0.0-alpha.1+build.1'
                     echo "rawTag = ${rawTag}"
-                    // def match = (rawTag =~ /(\d+\.\d+\.\d+)/)
+                    def match = (rawTag =~ /(\d+\.\d+\.\d+)/)
 
+                    echo "PUBLISH_DIR = ${env.PUBLISH_DIR}"
                     // // Check out a clean version of the package to the publish directory
                     // dir("${env.PUBLISH_DIR}") {
                     //     checkout scm
