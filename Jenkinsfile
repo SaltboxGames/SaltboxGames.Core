@@ -191,7 +191,7 @@ pipeline {
                         echo "No version match found"
                     }
 
-                    // echo "PUBLISH_DIR = ${env.PUBLISH_DIR}"
+                    echo "PUBLISH_DIR = ${env.PUBLISH_DIR}"
                     // Check out a clean version of the package to the publish directory
                     // dir("${PUBLISH_DIR}") {
                     //     checkout scm
