@@ -181,27 +181,28 @@ pipeline {
 
                 script {
                     def rawTag = "${TAG_NAME}" ?: 'v0.0.0-alpha.1+build.1'
-                    def match = (rawTag =~ /(\d+\.\d+\.\d+)/)
+                    echo "rawTag = ${rawTag}"
+                    // def match = (rawTag =~ /(\d+\.\d+\.\d+)/)
 
-                    // Check out a clean version of the package to the publish directory
-                    dir("${env.PUBLISH_DIR}") {
-                        checkout scm
-                    }
+                    // // Check out a clean version of the package to the publish directory
+                    // dir("${env.PUBLISH_DIR}") {
+                    //     checkout scm
+                    // }
 
-                    if (match.find()) {
-                        env.CLEAN_VERSION = match.group(1)
-                        echo "Extracted NPM version: ${env.CLEAN_VERSION}" // Outputs: 2.1.3
+                    // if (match.find()) {
+                    //     env.CLEAN_VERSION = match.group(1)
+                    //     echo "Extracted NPM version: ${env.CLEAN_VERSION}" // Outputs: 2.1.3
 
-                    } else {
-                        error("Could not extract a valid X.Y.Z version from tag: ${rawTag}")
-                    }
+                    // } else {
+                    //     error("Could not extract a valid X.Y.Z version from tag: ${rawTag}")
+                    // }
                 }
 
                 // rewrite the version number in the package to match the tag
-                sh '''
-                    jq --arg v "${CLEAN_VERSION}" ".version = \$v" ${PUBLISH_DIR}/package.json > ${PUBLISH_DIR}/package.json.tmp
-                    mv ${PUBLISH_DIR}/package.json.tmp ${PUBLISH_DIR}/package.json
-                '''
+                // sh '''
+                //     jq --arg v "${CLEAN_VERSION}" ".version = \$v" ${PUBLISH_DIR}/package.json > ${PUBLISH_DIR}/package.json.tmp
+                //     mv ${PUBLISH_DIR}/package.json.tmp ${PUBLISH_DIR}/package.json
+                // '''
             }
         }
 
