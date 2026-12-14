@@ -180,7 +180,7 @@ pipeline {
                 echo "Building from tag: ${env.TAG_NAME}"
 
                 script {
-                    def rawTag = "${env.TAG_NAME}" ?: 'v0.0.0-alpha.1+build.1'
+                    def rawTag = "${TAG_NAME}" ?: 'v0.0.0-alpha.1+build.1'
                     def match = (rawTag =~ /(\d+\.\d+\.\d+)/)
 
                     // Check out a clean version of the package to the publish directory
