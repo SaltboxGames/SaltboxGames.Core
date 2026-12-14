@@ -194,7 +194,7 @@ pipeline {
 
                     echo "PUBLISH_DIR = ${env.PUBLISH_DIR}"
                     // Check out a clean version of the package to the publish directory
-                    dir("${PUBLISH_DIR}") {
+                    dir("${env.PUBLISH_DIR}") {
                         checkout scm
                     }
 
