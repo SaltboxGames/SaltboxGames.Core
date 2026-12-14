@@ -12,6 +12,10 @@ pipeline {
         ))
     }
 
+    environment {
+        PUBLISH_DIR = "${WORKSPACE}/publish"
+    }
+
     parameters {
         booleanParam(name: 'PUBLISH_TAG', defaultValue: 'false', description: 'Publish to NPM registry (must be a tag)')
     }
@@ -23,6 +27,8 @@ pipeline {
             }
             steps {
                 script {
+                    sh "rm -rf '${PUBLISH_DIR}'"
+
                     // the parameters don't get set up until the first run of the script;
                     // set some defaults here so we don't have to run it twice just for that
                     if(env.PUBLISH_TAG == null) {
@@ -165,12 +171,77 @@ pipeline {
             }
         }
 
-        stage('Publish UPM Package') {
+        stage('Prepare package') {
             when {
                 expression { buildingTag() && env.PUBLISH_TAG == 'true' }
             }            
             steps {
-                echo "Building tag: ${env.TAG_NAME}"
+                echo "Building from tag: ${env.TAG_NAME}"
+
+                script {
+                    def rawTag = env.TAG_NAME ?: 'v2.1.3-beta.1+build.42'
+                    def match = (rawTag =~ /(\d+\.\d+\.\d+)/)
+
+                    // Check out a clean version of the package to the publish directory
+                    dir(env.PUBLISH_DIR) {
+                        checkout scm
+                    }
+
+                    if (match.find()) {
+                        env.CLEAN_VERSION = match.group(1)
+                        echo "Extracted NPM version: ${env.CLEAN_VERSION}" // Outputs: 2.1.3
+
+                    } else {
+                        error("Could not extract a valid X.Y.Z version from tag: ${rawTag}")
+                    }
+                }
+
+                // rewrite the version number in the package to match the tag
+                sh '''
+                    jq --arg v "${CLEAN_VERSION}" ".version = \$v" ${PUBLISH_DIR}/package.json > ${PUBLISH_DIR}/package.json.tmp
+                    mv ${PUBLISH_DIR}/package.json.tmp ${PUBLISH_DIR}/package.json
+                '''
+            }
+        }
+
+        stage('Publish package') {
+            when {
+                expression { buildingTag() && env.PUBLISH_TAG == 'true' }
+            }            
+            steps {
+                echo "Publishing ${env.CLEAN_VERSION} to NPM registry"
+
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'npm.lab.saltboxgames.com',
+                        usernameVariable: 'NPM_USER',
+                        passwordVariable: 'NPM_PASSWORD'
+                    )
+                ]) {
+                    sh '''
+                        set -eu
+                        set +x
+
+                        REGISTRY="https://npm.lab.saltboxgames.com"
+
+                        # Temporary npm configuration
+                        export NPM_CONFIG_USERCONFIG="$(mktemp)"
+                        trap 'rm -f "$NPM_CONFIG_USERCONFIG"' EXIT
+                        chmod 600 "$NPM_CONFIG_USERCONFIG"
+
+                        # Authenticate against Verdaccio
+                        AUTH=$(printf '%s:%s' "$NPM_USER" "$NPM_PASSWORD" | base64 -w0)
+
+                        printf '%s\\n' \
+                            "registry=$REGISTRY" \
+                            "//npm.lab.saltboxgames.com/:_auth=$AUTH" \
+                            "//npm.lab.saltboxgames.com/:always-auth=true" \
+                            > "$NPM_CONFIG_USERCONFIG"
+
+                        # Publish the Unity package
+                        npm publish ${PUBLISH_DIR} --registry "$REGISTRY"
+                    '''
+                }                
             }
         }
     }
