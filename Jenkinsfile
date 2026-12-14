@@ -186,14 +186,13 @@ pipeline {
 
                     echo "PUBLISH_DIR = ${env.PUBLISH_DIR}"
                     // Check out a clean version of the package to the publish directory
-                    dir("${env.PUBLISH_DIR}") {
+                    dir("${PUBLISH_DIR}") {
                         checkout scm
                     }
 
                     // if (match.find()) {
                     //     env.CLEAN_VERSION = match.group(1)
                     //     echo "Extracted NPM version: ${env.CLEAN_VERSION}" // Outputs: 2.1.3
-
                     // } else {
                     //     error("Could not extract a valid X.Y.Z version from tag: ${rawTag}")
                     // }
