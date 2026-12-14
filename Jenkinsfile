@@ -183,7 +183,13 @@ pipeline {
                     def rawTag = "${TAG_NAME}" ?: 'v0.0.0-alpha.1+build.1'
                     echo "rawTag = ${rawTag}"
                     def match = (rawTag =~ /(\d+\.\d+\.\d+)/)
-                    echo "match = ${match.group(1)}"
+
+                    if (match.find()) {
+                        def version = match.group(1) // Safe to access
+                        echo "Found version: ${version}"
+                    } else {
+                        echo "No version match found"
+                    }
 
                     // echo "PUBLISH_DIR = ${env.PUBLISH_DIR}"
                     // Check out a clean version of the package to the publish directory
