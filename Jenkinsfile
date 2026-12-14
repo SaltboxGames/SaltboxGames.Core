@@ -14,6 +14,7 @@ pipeline {
 
     environment {
         PUBLISH_DIR = "${WORKSPACE}/publish"
+        TAG_NAME = "v0.0.3-alpha"
     }
 
     parameters {
