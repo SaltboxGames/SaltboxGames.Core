@@ -45,7 +45,7 @@ pipeline {
                 axes {
                     axis {
                         name 'UNITY_VERSION'
-                        values '6000.6.11f1', '6000.3.11f1'
+                        values '6000.7.0f1', '6000.3.11f1'
                     }
                 }
 
