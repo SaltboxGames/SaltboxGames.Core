@@ -28,6 +28,7 @@ pipeline {
                 skipDefaultCheckout()
             }
             steps {
+                sh 'find . -type d -name "TempProject_*" -prune -exec rm -rf {} +'
                 script {
                     sh "rm -rf '${PUBLISH_DIR}'"
 
@@ -61,7 +62,6 @@ pipeline {
                     stage('Clean Workspace') {
                         steps {
                             sh "rm -rf '${PROJECT_DIR}' '${WORKSPACE}'/*_${UNITY_VERSION}.log"
-                            sh 'find . -type d -name "TempProject_*" -prune -exec rm -rf {} +'
                         }
                     }
 
