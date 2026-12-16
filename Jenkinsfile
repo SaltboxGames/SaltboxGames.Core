@@ -61,6 +61,7 @@ pipeline {
                     stage('Clean Workspace') {
                         steps {
                             sh "rm -rf '${PROJECT_DIR}' '${WORKSPACE}'/*_${UNITY_VERSION}.log"
+                            sh 'find . -type d -name "TempProject_*" -prune -exec rm -rf {} +'
                         }
                     }
 
