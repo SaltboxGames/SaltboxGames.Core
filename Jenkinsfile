@@ -194,6 +194,7 @@ pipeline {
                     }
 
                     echo "PUBLISH_DIR = ${env.PUBLISH_DIR}"
+                    mkdir ${env.PUBLISH_DIR}
 
                     // Check out a clean version of the package to the publish directory
                     // dir("${env.PUBLISH_DIR}") {
