@@ -174,13 +174,13 @@ pipeline {
 
         stage('Prepare package') {
             when {
-                expression { buildingTag() }
+                buildingTag()
             }            
             steps {
                 echo "Building from tag: ${TAG_NAME}"
 
                 script {
-                    def rawTag = "${TAG_NAME}" ?: 'v0.0.1-alpha.1+build.1'
+                    def rawTag = "${TAG_NAME}"
                     echo "rawTag = ${rawTag}"
                     def match = (rawTag =~ /(\d+\.\d+\.\d+)/)
 
@@ -212,7 +212,8 @@ pipeline {
 
         stage('Publish package') {
             when {
-                expression { buildingTag() && env.PUBLISH_TAG == 'true' }
+                buildingTag()
+                expression { return env.PUBLISH_TAG == 'true' }
             }            
             steps {
                 echo "Publishing ${env.NPM_VERSION} to NPM registry"
