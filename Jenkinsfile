@@ -98,14 +98,14 @@ pipeline {
 
                     stage('Create Blank Project') {
                         steps {
-                            sh """
+                            sh '''
                                 "${UNITY_EXE}" \
                                   -batchmode \
                                   -nographics \
                                   -quit \
                                   -createProject "${PROJECT_DIR}" \
                                   -logFile "${WORKSPACE}/create_${UNITY_VERSION}.log"
-                            """
+                            '''
                         }
                     }
 
@@ -232,10 +232,10 @@ pipeline {
                         -batchmode \
                         -nographics \
                         -quit \
-                        -upmPack ${PUBLISH_DIR} ${TARBALL_PATH} \
-                        -cloudOrganization ${UNITY_ORG_ID} \
-                        -username ${UNITY_USER} \
-                        -password ${UNITY_PASSWORD} \
+                        -upmPack "${PUBLISH_DIR}" "${TARBALL_PATH}" \
+                        -cloudOrganization "${UNITY_ORG_ID}" \
+                        -username "${UNITY_USER}" \
+                        -password "${UNITY_PASSWORD}" \
                         -logFile "${WORKSPACE}/npm_package.log"
                     '''
                 }
