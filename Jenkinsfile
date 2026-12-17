@@ -178,7 +178,7 @@ pipeline {
             // }
             environment {
                 // We'll use 6000.7.0f1 specifically for the upmPack operation 
-                UNITY_EXE = "/opt/unity/6000.7.0f1/Editor/Unity"
+                EDITOR_VERSION = "6000.7.0f1"
                 TAG_NAME = "v0.0.7-alpha"   // FOR TESTING ONLY
             }
             steps {
@@ -216,10 +216,8 @@ pipeline {
 
                 // make the package tarball
                 sh '''
-                    "${UNITY_EXE}" \
-                    -batchmode \
+                    unity run ${PUBLISH_DIR} --editor-version ${EDITOR_VERSION} -- \
                     -nographics \
-                    -quit \
                     -upmPack ${PUBLISH_DIR} ${TARBALL_PATH} \
                     -cloudOrganization 1050616 \
                     -logFile "${WORKSPACE}/npm_package.log"
