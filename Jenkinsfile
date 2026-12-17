@@ -206,8 +206,8 @@ pipeline {
 
                 // rewrite the version number in the package to match the tag
                 sh '''
-                    jq --arg v "${NPM_VERSION}" ".version = \$v" ${PUBLISH_DIR}/package.json > ${PUBLISH_DIR}/package.json.tmp
-                    mv ${PUBLISH_DIR}/package.json.tmp ${PUBLISH_DIR}/package.json
+                    jq --arg v "${NPM_VERSION}" '.version = $v' "${PUBLISH_DIR}/package.json" > "${PUBLISH_DIR}/package.json.tmp"
+                    mv "${PUBLISH_DIR}/package.json.tmp" "${PUBLISH_DIR}/package.json"
                 '''
             }
         }
