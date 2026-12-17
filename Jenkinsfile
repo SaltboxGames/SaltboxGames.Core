@@ -179,6 +179,8 @@ pipeline {
             environment {
                 // We'll use 6000.7.0f1 specifically for the upmPack operation 
                 EDITOR_VERSION = "6000.7.0f1"
+                PROJECT_DIR = "${WORKSPACE}/TempProject_${UNITY_VERSION}"
+                UNITY_ORG_ID = "1050616"
                 TAG_NAME = "v0.0.7-alpha"   // FOR TESTING ONLY
             }
             steps {
@@ -216,10 +218,10 @@ pipeline {
 
                 // make the package tarball
                 sh '''
-                    unity run ${PUBLISH_DIR} --editor-version ${EDITOR_VERSION} -- \
+                    unity run ${PROJECT_DIR} --editor-version ${EDITOR_VERSION} -- \
                     -nographics \
                     -upmPack ${PUBLISH_DIR} ${TARBALL_PATH} \
-                    -cloudOrganization 1050616 \
+                    -cloudOrganization ${UNITY_ORG_ID} \
                     -logFile "${WORKSPACE}/npm_package.log"
                 '''
 
