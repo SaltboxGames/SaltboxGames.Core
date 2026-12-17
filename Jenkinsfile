@@ -7,14 +7,13 @@ pipeline {
         timestamps()
 
         buildDiscarder(logRotator(
-            numToKeepStr: '20',
-            daysToKeepStr: '7'
+            numToKeepStr: '10',
+            daysToKeepStr: '3'
         ))
     }
 
     environment {
         PUBLISH_DIR = "${WORKSPACE}/publish"
-        TAG_NAME = "v0.0.1-alpha"
     }
 
     parameters {
@@ -175,14 +174,14 @@ pipeline {
         }
 
         stage('Prepare package') {
-            // when {
-            //     expression { buildingTag() && env.PUBLISH_TAG == 'true' }
-            // }            
+            when {
+                expression { buildingTag() && env.PUBLISH_TAG == 'true' }
+            }            
             steps {
-                echo "Building from tag: ${env.TAG_NAME}"
+                echo "Building from tag: ${TAG_NAME}"
 
                 script {
-                    def rawTag = "${TAG_NAME}" ?: 'v0.0.0-alpha.1+build.1'
+                    def rawTag = "${TAG_NAME}" ?: 'v0.0.1-alpha.1+build.1'
                     echo "rawTag = ${rawTag}"
                     def match = (rawTag =~ /(\d+\.\d+\.\d+)/)
 
@@ -212,45 +211,45 @@ pipeline {
             }
         }
 
-        // stage('Publish package') {
-        //     when {
-        //         expression { buildingTag() && env.PUBLISH_TAG == 'true' }
-        //     }            
-        //     steps {
-        //         echo "Publishing ${env.NPM_VERSION} to NPM registry"
+        stage('Publish package') {
+            when {
+                expression { buildingTag() && env.PUBLISH_TAG == 'true' }
+            }            
+            steps {
+                echo "Publishing ${env.NPM_VERSION} to NPM registry"
 
-        //         withCredentials([
-        //             usernamePassword(
-        //                 credentialsId: 'npm.lab.saltboxgames.com',
-        //                 usernameVariable: 'NPM_USER',
-        //                 passwordVariable: 'NPM_PASSWORD'
-        //             )
-        //         ]) {
-        //             sh '''
-        //                 set -eu
-        //                 set +x
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'npm.lab.saltboxgames.com',
+                        usernameVariable: 'NPM_USER',
+                        passwordVariable: 'NPM_PASSWORD'
+                    )
+                ]) {
+                    sh '''
+                        set -eu
+                        set +x
 
-        //                 REGISTRY="https://npm.lab.saltboxgames.com"
+                        REGISTRY="https://npm.lab.saltboxgames.com"
 
-        //                 # Temporary npm configuration
-        //                 export NPM_CONFIG_USERCONFIG="$(mktemp)"
-        //                 trap 'rm -f "$NPM_CONFIG_USERCONFIG"' EXIT
-        //                 chmod 600 "$NPM_CONFIG_USERCONFIG"
+                        # Temporary npm configuration
+                        export NPM_CONFIG_USERCONFIG="$(mktemp)"
+                        trap 'rm -f "$NPM_CONFIG_USERCONFIG"' EXIT
+                        chmod 600 "$NPM_CONFIG_USERCONFIG"
 
-        //                 # Authenticate against Verdaccio
-        //                 AUTH=$(printf '%s:%s' "$NPM_USER" "$NPM_PASSWORD" | base64 -w0)
+                        # Authenticate against Verdaccio
+                        AUTH=$(printf '%s:%s' "$NPM_USER" "$NPM_PASSWORD" | base64 -w0)
 
-        //                 printf '%s\\n' \
-        //                     "registry=$REGISTRY" \
-        //                     "//npm.lab.saltboxgames.com/:_auth=$AUTH" \
-        //                     "//npm.lab.saltboxgames.com/:always-auth=true" \
-        //                     > "$NPM_CONFIG_USERCONFIG"
+                        printf '%s\\n' \
+                            "registry=$REGISTRY" \
+                            "//npm.lab.saltboxgames.com/:_auth=$AUTH" \
+                            "//npm.lab.saltboxgames.com/:always-auth=true" \
+                            > "$NPM_CONFIG_USERCONFIG"
 
-        //                 # Publish the Unity package
-        //                 npm publish ${PUBLISH_DIR} --registry "$REGISTRY"
-        //             '''
-        //         }                
-        //     }
-        // }
+                        # Publish the Unity package
+                        npm publish ${PUBLISH_DIR} --registry "$REGISTRY"
+                    '''
+                }                
+            }
+        }
     }
 }
