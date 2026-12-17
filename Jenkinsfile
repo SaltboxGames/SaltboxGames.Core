@@ -189,6 +189,7 @@ pipeline {
                     if (match.find()) {
                         env.NPM_VERSION = match.group(1)
                         echo "Found version: ${env.NPM_VERSION}"
+                        match = null    // Clear from memory before the next pipeline step
                     } else {
                         error("Could not extract a valid X.Y.Z version from tag: ${rawTag}")
                     }
