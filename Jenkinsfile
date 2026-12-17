@@ -187,10 +187,10 @@ pipeline {
                     def match = (rawTag =~ /(\d+\.\d+\.\d+)/)
 
                     if (match.find()) {
-                        def version = match.group(1) // Safe to access
-                        echo "Found version: ${version}"
+                        env.NPM_VERSION = match.group(1)
+                        echo "Found version: ${env.NPM_VERSION}"
                     } else {
-                        echo "No version match found"
+                        error("Could not extract a valid X.Y.Z version from tag: ${rawTag}")
                     }
 
                     echo "PUBLISH_DIR = ${env.PUBLISH_DIR}"
@@ -198,22 +198,14 @@ pipeline {
                         mkdir $PUBLISH_DIR
                     '''
 
-                    // Check out a clean version of the package to the publish directory
-                    // dir("${env.PUBLISH_DIR}") {
-                    //     checkout scm
-                    // }
-
-                    // if (match.find()) {
-                    //     env.CLEAN_VERSION = match.group(1)
-                    //     echo "Extracted NPM version: ${env.CLEAN_VERSION}" // Outputs: 2.1.3
-                    // } else {
-                    //     error("Could not extract a valid X.Y.Z version from tag: ${rawTag}")
-                    // }
+                    dir("${PUBLISH_DIR}") {
+                        checkout scm
+                    }
                 }
 
                 // rewrite the version number in the package to match the tag
                 // sh '''
-                //     jq --arg v "${CLEAN_VERSION}" ".version = \$v" ${PUBLISH_DIR}/package.json > ${PUBLISH_DIR}/package.json.tmp
+                //     jq --arg v "${NPM_VERSION}" ".version = \$v" ${PUBLISH_DIR}/package.json > ${PUBLISH_DIR}/package.json.tmp
                 //     mv ${PUBLISH_DIR}/package.json.tmp ${PUBLISH_DIR}/package.json
                 // '''
             }
@@ -224,7 +216,7 @@ pipeline {
         //         expression { buildingTag() && env.PUBLISH_TAG == 'true' }
         //     }            
         //     steps {
-        //         echo "Publishing ${env.CLEAN_VERSION} to NPM registry"
+        //         echo "Publishing ${env.NPM_VERSION} to NPM registry"
 
         //         withCredentials([
         //             usernamePassword(
