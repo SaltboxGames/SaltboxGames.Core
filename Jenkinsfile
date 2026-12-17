@@ -238,12 +238,11 @@ pipeline {
                         -password ${UNITY_PASSWORD} \
                         -logFile "${WORKSPACE}/npm_package.log"
                     '''
-
-                    post {
-                        always {
-                            archiveArtifacts artifacts: "npm_package.log", allowEmptyArchive: true
-                        }
-                    }
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts artifacts: "npm_package.log", allowEmptyArchive: true
                 }
             }
         }
