@@ -7,18 +7,44 @@ pipeline {
         timestamps()
 
         buildDiscarder(logRotator(
-            numToKeepStr: '20',
-            daysToKeepStr: '7'
+            numToKeepStr: '10',
+            daysToKeepStr: '3'
         ))
     }
 
+    environment {
+        PUBLISH_DIR = "${WORKSPACE}/publish"
+    }
+
+    parameters {
+        booleanParam(name: 'PUBLISH_TAG', defaultValue: 'false', description: 'Publish to NPM registry (must be a tag)')
+    }
+
     stages {
+        stage('Set params') {
+            options {
+                skipDefaultCheckout()
+            }
+            steps {
+                sh 'find . -type d -name "TempProject_*" -prune -exec rm -rf {} +'
+                script {
+                    sh "rm -rf '${PUBLISH_DIR}'"
+
+                    // the parameters don't get set up until the first run of the script;
+                    // set some defaults here so we don't have to run it twice just for that
+                    if(env.PUBLISH_TAG == null) {
+                        env.PUBLISH_TAG = 'false'
+                    }
+                }
+            }
+        }
+
         stage('Test Unity Versions') {
             matrix {
                 axes {
                     axis {
                         name 'UNITY_VERSION'
-                        values '6000.6.11f1', '6000.3.11f1'
+                        values '6000.7.0f1', '6000.3.11f1'
                     }
                 }
 
@@ -72,14 +98,14 @@ pipeline {
 
                     stage('Create Blank Project') {
                         steps {
-                            sh """
+                            sh '''
                                 "${UNITY_EXE}" \
                                   -batchmode \
                                   -nographics \
                                   -quit \
                                   -createProject "${PROJECT_DIR}" \
                                   -logFile "${WORKSPACE}/create_${UNITY_VERSION}.log"
-                            """
+                            '''
                         }
                     }
 
@@ -143,6 +169,123 @@ pipeline {
                         archiveArtifacts artifacts: "*_${UNITY_VERSION}.log", allowEmptyArchive: true
                     }
                 }
+            }
+        }
+
+        stage('Prepare package') {
+            // when {
+            //     buildingTag()
+            // }
+            environment {
+                // We'll use 6000.7.0f1 specifically for the upmPack operation 
+                UNITY_EXE = "/opt/unity/6000.7.0f1/Editor/Unity"
+                UNITY_ORG_ID = "1050616"
+                TAG_NAME = "v0.0.7-alpha"   // FOR TESTING ONLY
+            }
+            steps {
+                echo "Building from tag: ${TAG_NAME}"
+
+                // withCredentials([
+                //     string(credentialsId: 'unity-service-account-id', variable: 'UNITY_USER'),
+                //     string(credentialsId: 'unity-service-account-secret', variable: 'UNITY_PASSWORD')
+                // ]) {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'unity-cloud-login',
+                        usernameVariable: 'UNITY_USER',
+                        passwordVariable: 'UNITY_PASSWORD'
+                    )
+                ]) {
+                    script {
+                        def rawTag = "${TAG_NAME}"
+                        echo "rawTag = ${rawTag}"
+                        def match = (rawTag =~ /(\d+\.\d+\.\d+)/)
+
+                        if (match.find()) {
+                            env.NPM_VERSION = match.group(1)
+                            env.TARBALL_PATH = "${env.WORKSPACE}/com.saltboxgames.core-${env.NPM_VERSION}.tgz"
+                            echo "Found version: ${env.NPM_VERSION}"
+                            match = null    // Clear from memory before the next pipeline step
+                        } else {
+                            error("Could not extract a valid X.Y.Z version from tag: ${rawTag}")
+                        }
+
+                        echo "PUBLISH_DIR = ${env.PUBLISH_DIR}"
+                        sh '''
+                            mkdir $PUBLISH_DIR
+                        '''
+
+                        dir(env.PUBLISH_DIR) {
+                            checkout scm
+                        }
+                    }
+
+                    // rewrite the version number in the package to match the tag
+                    sh '''
+                        jq --arg v "${NPM_VERSION}" '.version = $v' "${PUBLISH_DIR}/package.json" > "${PUBLISH_DIR}/package.json.tmp"
+                        mv "${PUBLISH_DIR}/package.json.tmp" "${PUBLISH_DIR}/package.json"
+                    '''
+
+                    // make the package tarball
+                    sh '''
+                        "${UNITY_EXE}" \
+                        -batchmode \
+                        -nographics \
+                        -quit \
+                        -upmPack "${PUBLISH_DIR}" "${TARBALL_PATH}" \
+                        -cloudOrganization "${UNITY_ORG_ID}" \
+                        -username "${UNITY_USER}" \
+                        -password "${UNITY_PASSWORD}" \
+                        -logFile "${WORKSPACE}/npm_package.log"
+                    '''
+                }
+            }
+            post {
+                always {
+                    archiveArtifacts artifacts: "npm_package.log", allowEmptyArchive: true
+                }
+            }
+        }
+
+        stage('Publish package') {
+            when {
+                buildingTag()
+                expression { return env.PUBLISH_TAG == 'true' }
+            }            
+            steps {
+                echo "Publishing ${env.NPM_VERSION} to NPM registry"
+
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'npm.lab.saltboxgames.com',
+                        usernameVariable: 'NPM_USER',
+                        passwordVariable: 'NPM_PASSWORD'
+                    )
+                ]) {
+                    sh '''
+                        set -eu
+                        set +x
+
+                        REGISTRY="https://npm.lab.saltboxgames.com"
+
+                        # Temporary npm configuration
+                        export NPM_CONFIG_USERCONFIG="$(mktemp)"
+                        trap 'rm -f "$NPM_CONFIG_USERCONFIG"' EXIT
+                        chmod 600 "$NPM_CONFIG_USERCONFIG"
+
+                        # Authenticate against Verdaccio
+                        AUTH=$(printf '%s:%s' "$NPM_USER" "$NPM_PASSWORD" | base64 -w0)
+
+                        printf '%s\\n' \
+                            "registry=$REGISTRY" \
+                            "//npm.lab.saltboxgames.com/:_auth=$AUTH" \
+                            "//npm.lab.saltboxgames.com/:always-auth=true" \
+                            > "$NPM_CONFIG_USERCONFIG"
+
+                        # Publish the Unity package
+                        npm publish ${TARBALL_PATH} --registry "$REGISTRY"
+                    '''
+                }                
             }
         }
     }
