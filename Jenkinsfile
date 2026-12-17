@@ -186,17 +186,17 @@ pipeline {
             steps {
                 echo "Building from tag: ${TAG_NAME}"
 
-                withCredentials([
-                    string(credentialsId: 'unity-service-account-id', variable: 'UNITY_USER'),
-                    string(credentialsId: 'unity-service-account-secret', variable: 'UNITY_PASSWORD')
-                ]) {
                 // withCredentials([
-                //     usernamePassword(
-                //         credentialsId: 'unity-cloud-login',
-                //         usernameVariable: 'UNITY_USER',
-                //         passwordVariable: 'UNITY_PASSWORD'
-                //     )
+                //     string(credentialsId: 'unity-service-account-id', variable: 'UNITY_USER'),
+                //     string(credentialsId: 'unity-service-account-secret', variable: 'UNITY_PASSWORD')
                 // ]) {
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'unity-cloud-login',
+                        usernameVariable: 'UNITY_USER',
+                        passwordVariable: 'UNITY_PASSWORD'
+                    )
+                ]) {
                     script {
                         def rawTag = "${TAG_NAME}"
                         echo "rawTag = ${rawTag}"
