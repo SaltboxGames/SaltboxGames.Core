@@ -18,7 +18,6 @@ pipeline {
 
     parameters {
         booleanParam(name: 'PUBLISH_TAG', defaultValue: 'false', description: 'Publish to NPM registry (must be a tag)')
-        booleanParam(name: 'TAG_NAME', defaultValue: 'v0.0.1-alpha', description: 'Fake GitHub tag tag')
     }
 
     stages {
