@@ -174,7 +174,7 @@ pipeline {
 
         stage('Prepare package') {
             when {
-                expression { buildingTag() && env.PUBLISH_TAG == 'true' }
+                expression { buildingTag() }
             }            
             steps {
                 echo "Building from tag: ${TAG_NAME}"
