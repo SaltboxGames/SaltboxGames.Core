@@ -173,9 +173,14 @@ pipeline {
         }
 
         stage('Prepare package') {
-            when {
-                buildingTag()
-            }            
+            // when {
+            //     buildingTag()
+            // }
+            environment {
+                // We'll use 6000.7.0f1 specifically for the upmPack operation 
+                UNITY_EXE = "/opt/unity/6000.7.0f1/Editor/Unity"
+                TAG_NAME = "v0.0.7-alpha"   // FOR TESTING ONLY
+            }
             steps {
                 echo "Building from tag: ${TAG_NAME}"
 
@@ -186,6 +191,7 @@ pipeline {
 
                     if (match.find()) {
                         env.NPM_VERSION = match.group(1)
+                        env.TARBALL_PATH = "${env.WORKSPACE}/com.saltboxgames.core-${env.NPM_VERSION}.tgz"
                         echo "Found version: ${env.NPM_VERSION}"
                         match = null    // Clear from memory before the next pipeline step
                     } else {
@@ -207,6 +213,23 @@ pipeline {
                     jq --arg v "${NPM_VERSION}" '.version = $v' "${PUBLISH_DIR}/package.json" > "${PUBLISH_DIR}/package.json.tmp"
                     mv "${PUBLISH_DIR}/package.json.tmp" "${PUBLISH_DIR}/package.json"
                 '''
+
+                // make the package tarball
+                sh '''
+                    "${UNITY_EXE}" \
+                    -batchmode \
+                    -nographics \
+                    -quit \
+                    -upmPack ${PUBLISH_DIR} ${TARBALL_PATH} \
+                    -cloudOrganization 1050616 \
+                    -logFile "${WORKSPACE}/npm_package.log"
+                '''
+
+                post {
+                    always {
+                        archiveArtifacts artifacts: "npm_package.log", allowEmptyArchive: true
+                    }
+                }
             }
         }
 
@@ -246,7 +269,7 @@ pipeline {
                             > "$NPM_CONFIG_USERCONFIG"
 
                         # Publish the Unity package
-                        npm publish ${PUBLISH_DIR} --registry "$REGISTRY"
+                        npm publish ${TARBALL_PATH} --registry "$REGISTRY"
                     '''
                 }                
             }
