@@ -186,48 +186,62 @@ pipeline {
             steps {
                 echo "Building from tag: ${TAG_NAME}"
 
-                script {
-                    def rawTag = "${TAG_NAME}"
-                    echo "rawTag = ${rawTag}"
-                    def match = (rawTag =~ /(\d+\.\d+\.\d+)/)
+                withCredentials([
+                    string(credentialsId: 'unity-service-account-id', variable: 'UNITY_USER'),
+                    string(credentialsId: 'unity-service-account-secret', variable: 'UNITY_PASSWORD')
+                ]) {
+                // withCredentials([
+                //     usernamePassword(
+                //         credentialsId: 'unity-cloud-login',
+                //         usernameVariable: 'UNITY_USER',
+                //         passwordVariable: 'UNITY_PASSWORD'
+                //     )
+                // ]) {
+                    script {
+                        def rawTag = "${TAG_NAME}"
+                        echo "rawTag = ${rawTag}"
+                        def match = (rawTag =~ /(\d+\.\d+\.\d+)/)
 
-                    if (match.find()) {
-                        env.NPM_VERSION = match.group(1)
-                        env.TARBALL_PATH = "${env.WORKSPACE}/com.saltboxgames.core-${env.NPM_VERSION}.tgz"
-                        echo "Found version: ${env.NPM_VERSION}"
-                        match = null    // Clear from memory before the next pipeline step
-                    } else {
-                        error("Could not extract a valid X.Y.Z version from tag: ${rawTag}")
+                        if (match.find()) {
+                            env.NPM_VERSION = match.group(1)
+                            env.TARBALL_PATH = "${env.WORKSPACE}/com.saltboxgames.core-${env.NPM_VERSION}.tgz"
+                            echo "Found version: ${env.NPM_VERSION}"
+                            match = null    // Clear from memory before the next pipeline step
+                        } else {
+                            error("Could not extract a valid X.Y.Z version from tag: ${rawTag}")
+                        }
+
+                        echo "PUBLISH_DIR = ${env.PUBLISH_DIR}"
+                        sh '''
+                            mkdir $PUBLISH_DIR
+                        '''
+
+                        dir(env.PUBLISH_DIR) {
+                            checkout scm
+                        }
                     }
 
-                    echo "PUBLISH_DIR = ${env.PUBLISH_DIR}"
+                    // rewrite the version number in the package to match the tag
                     sh '''
-                        mkdir $PUBLISH_DIR
+                        jq --arg v "${NPM_VERSION}" '.version = $v' "${PUBLISH_DIR}/package.json" > "${PUBLISH_DIR}/package.json.tmp"
+                        mv "${PUBLISH_DIR}/package.json.tmp" "${PUBLISH_DIR}/package.json"
                     '''
 
-                    dir(env.PUBLISH_DIR) {
-                        checkout scm
-                    }
-                }
+                    // make the package tarball
+                    sh '''
+                        unity run ${PROJECT_DIR} --editor-version ${EDITOR_VERSION} -- \
+                        -nographics \
+                        -upmPack ${PUBLISH_DIR} ${TARBALL_PATH} \
+                        -cloudOrganization ${UNITY_ORG_ID} \
+                        -username ${UNITY_USER} \
+                        -password ${UNITY_PASSWORD} \
+                        -logFile "${WORKSPACE}/npm_package.log"
+                    '''
 
-                // rewrite the version number in the package to match the tag
-                sh '''
-                    jq --arg v "${NPM_VERSION}" '.version = $v' "${PUBLISH_DIR}/package.json" > "${PUBLISH_DIR}/package.json.tmp"
-                    mv "${PUBLISH_DIR}/package.json.tmp" "${PUBLISH_DIR}/package.json"
-                '''
-
-                // make the package tarball
-                sh '''
-                    unity run ${PROJECT_DIR} --editor-version ${EDITOR_VERSION} -- \
-                    -nographics \
-                    -upmPack ${PUBLISH_DIR} ${TARBALL_PATH} \
-                    -cloudOrganization ${UNITY_ORG_ID} \
-                    -logFile "${WORKSPACE}/npm_package.log"
-                '''
-
-                post {
-                    always {
-                        archiveArtifacts artifacts: "npm_package.log", allowEmptyArchive: true
+                    post {
+                        always {
+                            archiveArtifacts artifacts: "npm_package.log", allowEmptyArchive: true
+                        }
                     }
                 }
             }
