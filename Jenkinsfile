@@ -27,6 +27,9 @@ pipeline {
             }
             steps {
                 script {
+                    def slackResponse = slackSend channel: "${SLACK_CHANNEL}", color: "#555555", iconEmoji: "hammer_and_wrench", message: "[${env.JOB_NAME}] Building <${BUILD_URL}|${env.BRANCH_NAME} #${env.BUILD_NUMBER}>"
+                    env.SLACK_THREAD = slackResponse.threadId
+
                     // the parameters don't get set up until the first run of the script;
                     // set some defaults here so we don't have to run it twice just for that
                     if(env.PUBLISH_TAG == null) {
@@ -270,5 +273,20 @@ pipeline {
         always {
             archiveArtifacts artifacts: "*.log", allowEmptyArchive: true
         }
-    }
+         aborted {
+            script {
+                slackSend channel: env.SLACK_THREAD, color: "#555555", iconEmoji: "heavy_multiplication_x", message: "[${env.JOB_NAME}] Build cancelled", replyBroadcast: true
+            }
+        }
+        failure {
+            script {
+                slackSend channel: env.SLACK_THREAD, color: "danger", iconEmoji: "rotating_light", message: "[${env.JOB_NAME}] Build failed", replyBroadcast: true
+            }
+        }
+        success {
+            script {
+                slackSend channel: env.SLACK_THREAD, color: "good", iconEmoji: "smiley", message: "[${env.JOB_NAME}] Build success", replyBroadcast: true
+            }
+        }
+   }
 }
