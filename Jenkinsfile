@@ -26,16 +26,21 @@ pipeline {
                 skipDefaultCheckout()
             }
             steps {
-                sh 'find . -type d -name "TempProject_*" -prune -exec rm -rf {} +'
                 script {
-                    sh "rm -rf '${PUBLISH_DIR}'"
-
                     // the parameters don't get set up until the first run of the script;
                     // set some defaults here so we don't have to run it twice just for that
                     if(env.PUBLISH_TAG == null) {
                         env.PUBLISH_TAG = 'false'
                     }
                 }
+            }
+        }
+
+        stage('Clean Workspace') {
+            steps {
+                // Clean everything for all versions!
+                sh 'find . -type d -name "TempProject_*" -prune -exec rm -rf {} +'
+                sh "rm -rf '${PUBLISH_DIR}' '${WORKSPACE}'/*.log '${WORKSPACE}'/*.tgz"
             }
         }
 
@@ -57,12 +62,6 @@ pipeline {
                 }
 
                 stages {
-                    stage('Clean Workspace') {
-                        steps {
-                            sh "rm -rf '${PROJECT_DIR}' '${WORKSPACE}'/*_${UNITY_VERSION}.log"
-                        }
-                    }
-
                     stage('Install Editor') {
                         steps {
                             sh '''
@@ -146,14 +145,14 @@ pipeline {
                             script {
                                 def status = sh(
                                     returnStatus: true,
-                                    script: """
+                                    script: '''
                                         "${UNITY_EXE}" \
                                           -batchmode \
                                           -nographics \
                                           -quit \
                                           -projectPath "${PROJECT_DIR}" \
                                           -logFile "${WORKSPACE}/compile_${UNITY_VERSION}.log"
-                                    """
+                                    '''
                                 )
 
                                 if (status != 0) {
@@ -161,12 +160,6 @@ pipeline {
                                 }
                             }
                         }
-                    }
-                }
-
-                post {
-                    always {
-                        archiveArtifacts artifacts: "*_${UNITY_VERSION}.log", allowEmptyArchive: true
                     }
                 }
             }
@@ -177,23 +170,17 @@ pipeline {
             //     buildingTag()
             // }
             environment {
-                // We'll use 6000.7.0f1 specifically for the upmPack operation 
-                UNITY_EXE = "/opt/unity/6000.7.0f1/Editor/Unity"
                 UNITY_ORG_ID = "1050616"
                 TAG_NAME = "v0.0.7-alpha"   // FOR TESTING ONLY
             }
             steps {
                 echo "Building from tag: ${TAG_NAME}"
 
-                // withCredentials([
-                //     string(credentialsId: 'unity-service-account-id', variable: 'UNITY_USER'),
-                //     string(credentialsId: 'unity-service-account-secret', variable: 'UNITY_PASSWORD')
-                // ]) {
                 withCredentials([
                     usernamePassword(
-                        credentialsId: 'unity-cloud-login',
-                        usernameVariable: 'UNITY_USER',
-                        passwordVariable: 'UNITY_PASSWORD'
+                        credentialsId: 'jenkins-upm-account',
+                        usernameVariable: 'UPM_SERVICE_ACCOUNT_KEY_ID',
+                        passwordVariable: 'UPM_SERVICE_ACCOUNT_KEY_SECRET'
                     )
                 ]) {
                     script {
@@ -226,23 +213,12 @@ pipeline {
                         mv "${PUBLISH_DIR}/package.json.tmp" "${PUBLISH_DIR}/package.json"
                     '''
 
-                    // make the package tarball
-                    sh '''
-                        "${UNITY_EXE}" \
-                        -batchmode \
-                        -nographics \
-                        -quit \
-                        -upmPack "${PUBLISH_DIR}" "${TARBALL_PATH}" \
-                        -cloudOrganization "${UNITY_ORG_ID}" \
-                        -username "${UNITY_USER}" \
-                        -password "${UNITY_PASSWORD}" \
-                        -logFile "${WORKSPACE}/npm_package.log"
-                    '''
-                }
-            }
-            post {
-                always {
-                    archiveArtifacts artifacts: "npm_package.log", allowEmptyArchive: true
+                    // make the signed package tarball
+                    // sh '''
+                    //     upm pack "${PUBLISH_DIR}" \
+                    //         --organization-id "${UNITY_ORG_ID}" \
+                    //         --destination "${WORKSPACE}" > npm_package.log 2>&1
+                    // '''
                 }
             }
         }
@@ -287,6 +263,12 @@ pipeline {
                     '''
                 }                
             }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: "*.log", allowEmptyArchive: true
         }
     }
 }
