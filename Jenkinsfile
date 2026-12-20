@@ -170,12 +170,12 @@ pipeline {
         }
 
         stage('Prepare package') {
-            // when {
-            //     buildingTag()
-            // }
+            when {
+                buildingTag()
+            }
             environment {
+                // This is public information, no need to obscure
                 UNITY_ORG_ID = "1050616"
-                TAG_NAME = "v0.0.7-alpha"   // FOR TESTING ONLY
             }
             steps {
                 echo "Building from tag: ${TAG_NAME}"
@@ -218,11 +218,11 @@ pipeline {
                     '''
 
                     // make the signed package tarball
-                    // sh '''
-                    //     upm pack "${PUBLISH_DIR}" \
-                    //         --organization-id "${UNITY_ORG_ID}" \
-                    //         --destination "${WORKSPACE}" > npm_package.log 2>&1
-                    // '''
+                    sh '''
+                        upm pack "${PUBLISH_DIR}" \
+                            --organization-id "${UNITY_ORG_ID}" \
+                            --destination "${WORKSPACE}" > npm_package.log 2>&1
+                    '''
                 }
             }
         }
@@ -289,5 +289,5 @@ pipeline {
                 slackSend channel: env.SLACK_THREAD, color: "good", iconEmoji: "smiley", message: "[${env.JOB_NAME}] Build success", replyBroadcast: true
             }
         }
-   }
+    }
 }
