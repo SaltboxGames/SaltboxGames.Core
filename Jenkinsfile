@@ -37,6 +37,8 @@ pipeline {
                         env.PUBLISH_TAG = 'false'
                     }
                 }
+                sh 'which python'
+                sh 'which python3'
             }
         }
 
