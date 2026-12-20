@@ -14,6 +14,7 @@ pipeline {
 
     environment {
         PUBLISH_DIR = "${WORKSPACE}/publish"
+        SLACK_CHANNEL = '#jenkins'
     }
 
     parameters {
