@@ -7,18 +7,53 @@ pipeline {
         timestamps()
 
         buildDiscarder(logRotator(
-            numToKeepStr: '20',
-            daysToKeepStr: '7'
+            numToKeepStr: '10',
+            daysToKeepStr: '3'
         ))
     }
 
+    environment {
+        PUBLISH_DIR = "${WORKSPACE}/publish"
+        SLACK_CHANNEL = '#jenkins'
+    }
+
+    parameters {
+        booleanParam(name: 'PUBLISH_TAG', defaultValue: 'false', description: 'Publish to NPM registry (must be a tag)')
+    }
+
     stages {
+        stage('Set params') {
+            options {
+                skipDefaultCheckout()
+            }
+            steps {
+                script {
+                    def slackResponse = slackSend channel: "${SLACK_CHANNEL}", color: "#555555", iconEmoji: "hammer_and_wrench", message: "[${env.JOB_NAME}] Building <${BUILD_URL}|${env.BRANCH_NAME} #${env.BUILD_NUMBER}>"
+                    env.SLACK_THREAD = slackResponse.threadId
+
+                    // the parameters don't get set up until the first run of the script;
+                    // set some defaults here so we don't have to run it twice just for that
+                    if(env.PUBLISH_TAG == null) {
+                        env.PUBLISH_TAG = 'false'
+                    }
+                }
+            }
+        }
+
+        stage('Clean Workspace') {
+            steps {
+                // Clean everything for all versions!
+                sh 'find . -type d -name "TempProject_*" -prune -exec rm -rf {} +'
+                sh "rm -rf '${PUBLISH_DIR}' '${WORKSPACE}'/*.log '${WORKSPACE}'/*.tgz"
+            }
+        }
+
         stage('Test Unity Versions') {
             matrix {
                 axes {
                     axis {
                         name 'UNITY_VERSION'
-                        values '6000.6.11f1', '6000.3.11f1'
+                        values '6000.7.0f1', '6000.3.11f1'
                     }
                 }
 
@@ -31,12 +66,6 @@ pipeline {
                 }
 
                 stages {
-                    stage('Clean Workspace') {
-                        steps {
-                            sh "rm -rf '${PROJECT_DIR}' '${WORKSPACE}'/*_${UNITY_VERSION}.log"
-                        }
-                    }
-
                     stage('Install Editor') {
                         steps {
                             sh '''
@@ -72,14 +101,14 @@ pipeline {
 
                     stage('Create Blank Project') {
                         steps {
-                            sh """
+                            sh '''
                                 "${UNITY_EXE}" \
                                   -batchmode \
                                   -nographics \
                                   -quit \
                                   -createProject "${PROJECT_DIR}" \
                                   -logFile "${WORKSPACE}/create_${UNITY_VERSION}.log"
-                            """
+                            '''
                         }
                     }
 
@@ -120,14 +149,14 @@ pipeline {
                             script {
                                 def status = sh(
                                     returnStatus: true,
-                                    script: """
+                                    script: '''
                                         "${UNITY_EXE}" \
                                           -batchmode \
                                           -nographics \
                                           -quit \
                                           -projectPath "${PROJECT_DIR}" \
                                           -logFile "${WORKSPACE}/compile_${UNITY_VERSION}.log"
-                                    """
+                                    '''
                                 )
 
                                 if (status != 0) {
@@ -137,12 +166,127 @@ pipeline {
                         }
                     }
                 }
+            }
+        }
 
-                post {
-                    always {
-                        archiveArtifacts artifacts: "*_${UNITY_VERSION}.log", allowEmptyArchive: true
+        stage('Prepare package') {
+            when {
+                buildingTag()
+            }
+            environment {
+                // This is public information, no need to obscure
+                UNITY_ORG_ID = "1050616"
+            }
+            steps {
+                echo "Building from tag: ${TAG_NAME}"
+
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'jenkins-upm-account',
+                        usernameVariable: 'UPM_SERVICE_ACCOUNT_KEY_ID',
+                        passwordVariable: 'UPM_SERVICE_ACCOUNT_KEY_SECRET'
+                    )
+                ]) {
+                    script {
+                        def rawTag = "${TAG_NAME}"
+                        echo "rawTag = ${rawTag}"
+                        def match = (rawTag =~ /(\d+\.\d+\.\d+)/)
+
+                        if (match.find()) {
+                            env.NPM_VERSION = match.group(1)
+                            env.TARBALL_PATH = "${env.WORKSPACE}/com.saltboxgames.core-${env.NPM_VERSION}.tgz"
+                            echo "Found version: ${env.NPM_VERSION}"
+                            match = null    // Clear from memory before the next pipeline step
+                        } else {
+                            error("Could not extract a valid X.Y.Z version from tag: ${rawTag}")
+                        }
+
+                        echo "PUBLISH_DIR = ${env.PUBLISH_DIR}"
+                        sh '''
+                            mkdir $PUBLISH_DIR
+                        '''
+
+                        dir(env.PUBLISH_DIR) {
+                            checkout scm
+                        }
                     }
+
+                    // rewrite the version number in the package to match the tag
+                    sh '''
+                        jq --arg v "${NPM_VERSION}" '.version = $v' "${PUBLISH_DIR}/package.json" > "${PUBLISH_DIR}/package.json.tmp"
+                        mv "${PUBLISH_DIR}/package.json.tmp" "${PUBLISH_DIR}/package.json"
+                    '''
+
+                    // make the signed package tarball
+                    sh '''
+                        upm pack "${PUBLISH_DIR}" \
+                            --organization-id "${UNITY_ORG_ID}" \
+                            --destination "${WORKSPACE}" > npm_package.log 2>&1
+                    '''
                 }
+            }
+        }
+
+        stage('Publish package') {
+            when {
+                buildingTag()
+                expression { return env.PUBLISH_TAG == 'true' }
+            }            
+            steps {
+                echo "Publishing ${env.NPM_VERSION} to NPM registry"
+
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'npm.lab.saltboxgames.com',
+                        usernameVariable: 'NPM_USER',
+                        passwordVariable: 'NPM_PASSWORD'
+                    )
+                ]) {
+                    sh '''
+                        set -eu
+                        set +x
+
+                        REGISTRY="https://npm.lab.saltboxgames.com"
+
+                        # Temporary npm configuration
+                        export NPM_CONFIG_USERCONFIG="$(mktemp)"
+                        trap 'rm -f "$NPM_CONFIG_USERCONFIG"' EXIT
+                        chmod 600 "$NPM_CONFIG_USERCONFIG"
+
+                        # Authenticate against Verdaccio
+                        AUTH=$(printf '%s:%s' "$NPM_USER" "$NPM_PASSWORD" | base64 -w0)
+
+                        printf '%s\\n' \
+                            "registry=$REGISTRY" \
+                            "//npm.lab.saltboxgames.com/:_auth=$AUTH" \
+                            "//npm.lab.saltboxgames.com/:always-auth=true" \
+                            > "$NPM_CONFIG_USERCONFIG"
+
+                        # Publish the Unity package
+                        npm publish ${TARBALL_PATH} --registry "$REGISTRY"
+                    '''
+                }                
+            }
+        }
+    }
+
+    post {
+        always {
+            archiveArtifacts artifacts: "*.log", allowEmptyArchive: true
+        }
+         aborted {
+            script {
+                slackSend channel: env.SLACK_THREAD, color: "#555555", iconEmoji: "heavy_multiplication_x", message: "[${env.JOB_NAME}] Build cancelled", replyBroadcast: true
+            }
+        }
+        failure {
+            script {
+                slackSend channel: env.SLACK_THREAD, color: "danger", iconEmoji: "rotating_light", message: "[${env.JOB_NAME}] Build failed", replyBroadcast: true
+            }
+        }
+        success {
+            script {
+                slackSend channel: env.SLACK_THREAD, color: "good", iconEmoji: "smiley", message: "[${env.JOB_NAME}] Build success", replyBroadcast: true
             }
         }
     }
