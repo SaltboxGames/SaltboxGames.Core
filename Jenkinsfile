@@ -28,6 +28,11 @@ pipeline {
             }
             steps {
                 script {
+                    sh '''
+                        which python
+                        which python3
+                    '''
+
                     def slackResponse = slackSend channel: "${SLACK_CHANNEL}", color: "#555555", iconEmoji: "hammer_and_wrench", message: "[${env.JOB_NAME}] Building <${BUILD_URL}|${env.BRANCH_NAME} #${env.BUILD_NUMBER}>"
                     env.SLACK_THREAD = slackResponse.threadId
 
@@ -37,8 +42,6 @@ pipeline {
                         env.PUBLISH_TAG = 'false'
                     }
                 }
-                sh 'which python'
-                sh 'which python3'
             }
         }
 
