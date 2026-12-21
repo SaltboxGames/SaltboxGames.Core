@@ -5,6 +5,7 @@ pipeline {
 
     options {
         timestamps()
+        skipDefaultCheckout(true)
 
         buildDiscarder(logRotator(
             numToKeepStr: '10',
@@ -22,10 +23,13 @@ pipeline {
     }
 
     stages {
-        stage('Set params') {
-            options {
-                skipDefaultCheckout()
+        stage('Clean Workspace') {
+            steps {
+                deleteDir()
             }
+        }
+
+        stage('Set params') {
             steps {
                 script {
                     def slackResponse = slackSend channel: "${SLACK_CHANNEL}", color: "#555555", iconEmoji: "hammer_and_wrench", message: "[${env.JOB_NAME}] Building <${BUILD_URL}|${env.BRANCH_NAME} #${env.BUILD_NUMBER}>"
@@ -36,15 +40,23 @@ pipeline {
                     if(env.PUBLISH_TAG == null) {
                         env.PUBLISH_TAG = 'false'
                     }
-                }
-            }
-        }
 
-        stage('Clean Workspace') {
-            steps {
-                // Clean everything for all versions!
-                sh 'find . -type d -name "TempProject_*" -prune -exec rm -rf {} +'
-                sh "rm -rf '${PUBLISH_DIR}' '${WORKSPACE}'/*.log '${WORKSPACE}'/*.tgz"
+                    sh '''
+                        mkdir $PUBLISH_DIR
+                    '''
+
+                    dir(env.PUBLISH_DIR) {
+                        checkout scm
+                    }
+
+                    // Use -r to strip quotes and .trim() to remove trailing newlines
+                    env.PACKAGE_NAME = sh(
+                        script: "jq -r '.name' '${env.PUBLISH_DIR}/package.json'",
+                        returnStdout: true
+                    ).trim()
+
+                    echo "Building package: ${env.PACKAGE_NAME}"                    
+                }
             }
         }
 
@@ -61,7 +73,7 @@ pipeline {
                     UNITY_PATH = "/opt/unity/${UNITY_VERSION}/Editor"
                     UNITY_EXE = "${UNITY_PATH}/Unity"
                     PROJECT_DIR = "${WORKSPACE}/TempProject_${UNITY_VERSION}"
-                    PACKAGE_DIR = "${PROJECT_DIR}/Packages/com.saltboxgames.core"
+                    PACKAGE_DIR = "${PROJECT_DIR}/Packages/${PACKAGE_NAME}"
                     PLUGIN_DIR = "${PROJECT_DIR}/Assets/Plugins"
                 }
 
@@ -107,7 +119,7 @@ pipeline {
                                   -nographics \
                                   -quit \
                                   -createProject "${PROJECT_DIR}" \
-                                  -logFile "${WORKSPACE}/create_${UNITY_VERSION}.log"
+                                  -logFile -
                             '''
                         }
                     }
@@ -155,12 +167,12 @@ pipeline {
                                           -nographics \
                                           -quit \
                                           -projectPath "${PROJECT_DIR}" \
-                                          -logFile "${WORKSPACE}/compile_${UNITY_VERSION}.log"
+                                          -logFile -
                                     '''
                                 )
 
                                 if (status != 0) {
-                                    error("Unity ${UNITY_VERSION} failed to resolve packages or compile. Check compile_${UNITY_VERSION}.log.")
+                                    error("Unity ${UNITY_VERSION} failed to resolve packages or compile")
                                 }
                             }
                         }
@@ -194,20 +206,11 @@ pipeline {
 
                         if (match.find()) {
                             env.NPM_VERSION = match.group(1)
-                            env.TARBALL_PATH = "${env.WORKSPACE}/com.saltboxgames.core-${env.NPM_VERSION}.tgz"
+                            env.TARBALL_PATH = "${env.WORKSPACE}/${env.PACKAGE_NAME}-${env.NPM_VERSION}.tgz"
                             echo "Found version: ${env.NPM_VERSION}"
                             match = null    // Clear from memory before the next pipeline step
                         } else {
                             error("Could not extract a valid X.Y.Z version from tag: ${rawTag}")
-                        }
-
-                        echo "PUBLISH_DIR = ${env.PUBLISH_DIR}"
-                        sh '''
-                            mkdir $PUBLISH_DIR
-                        '''
-
-                        dir(env.PUBLISH_DIR) {
-                            checkout scm
                         }
                     }
 
@@ -221,7 +224,7 @@ pipeline {
                     sh '''
                         upm pack "${PUBLISH_DIR}" \
                             --organization-id "${UNITY_ORG_ID}" \
-                            --destination "${WORKSPACE}" > npm_package.log 2>&1
+                            --destination "${WORKSPACE}"
                     '''
                 }
             }
@@ -271,9 +274,6 @@ pipeline {
     }
 
     post {
-        always {
-            archiveArtifacts artifacts: "*.log", allowEmptyArchive: true
-        }
          aborted {
             script {
                 slackSend channel: env.SLACK_THREAD, color: "#555555", iconEmoji: "heavy_multiplication_x", message: "[${env.JOB_NAME}] Build cancelled", replyBroadcast: true
