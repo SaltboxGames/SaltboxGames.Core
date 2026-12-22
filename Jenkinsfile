@@ -265,7 +265,7 @@ pipeline {
                             > "$NPM_CONFIG_USERCONFIG"
 
                         # Publish the Unity package
-                        npm publish "./$TARBALL_PATH" --registry "$REGISTRY"
+                        npm publish "./${TARBALL_PATH}" --registry "$REGISTRY"
                     '''
                 }
             }
