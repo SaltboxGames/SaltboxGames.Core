@@ -46,7 +46,8 @@ pipeline {
                     '''
 
                     dir(env.PUBLISH_DIR) {
-                        checkout scm
+                        def packageCheckout = checkout scm
+                        env.PACKAGE_COMMIT = packageCheckout.GIT_COMMIT
                     }
 
                     // Use -r to strip quotes and .trim() to remove trailing newlines
@@ -206,7 +207,7 @@ pipeline {
 
                         if (match.find()) {
                             env.NPM_VERSION = match.group(1)
-                            env.TARBALL_PATH = "${env.WORKSPACE}/${env.PACKAGE_NAME}-${env.NPM_VERSION}.tgz"
+                            env.TARBALL_PATH = "${env.PACKAGE_NAME}-${env.NPM_VERSION}.tgz"
                             echo "Found version: ${env.NPM_VERSION}"
                             match = null    // Clear from memory before the next pipeline step
                         } else {
@@ -230,14 +231,12 @@ pipeline {
             }
         }
 
-        stage('Publish package') {
+        stage('Publish to npm') {
             when {
                 buildingTag()
                 expression { return env.PUBLISH_TAG == 'true' }
-            }            
+            }
             steps {
-                echo "Publishing ${env.NPM_VERSION} to NPM registry"
-
                 withCredentials([
                     usernamePassword(
                         credentialsId: 'npm.lab.saltboxgames.com',
@@ -266,9 +265,36 @@ pipeline {
                             > "$NPM_CONFIG_USERCONFIG"
 
                         # Publish the Unity package
-                        npm publish ${TARBALL_PATH} --registry "$REGISTRY"
+                        npm publish "./${TARBALL_PATH}" --registry "$REGISTRY"
                     '''
-                }                
+                }
+            }
+        }
+
+        stage('Publish to GitHub') {
+            when {
+                buildingTag()
+                expression { return env.PUBLISH_TAG == 'true' }
+            }
+            steps {
+                script {
+                    def githubCredential = scm.userRemoteConfigs[0].credentialsId
+                    def repository = scm.userRemoteConfigs[0].url.tokenize(':/').takeRight(2).join('/').replaceFirst(/\.git$/, '')
+
+                    createGitHubRelease(
+                        credentialId: githubCredential,
+                        repository: repository,
+                        tag: env.TAG_NAME,
+                        commitish: env.PACKAGE_COMMIT,
+                        generateReleaseNotes: true
+                    )
+                    uploadGithubReleaseAsset(
+                        credentialId: githubCredential,
+                        repository: repository,
+                        tagName: env.TAG_NAME,
+                        uploadAssets: [[filePath: env.TARBALL_PATH]]
+                    )
+                }
             }
         }
     }
